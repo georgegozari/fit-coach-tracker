@@ -584,7 +584,7 @@ function renderSettings(v) {
 
   v.innerHTML = `
     <div class="card">
-      <h2>連線 <span class="hint" style="font-weight:normal">版本 11/27</span></h2>
+      <h2>連線 <span class="hint" style="font-weight:normal">版本 12/02</span></h2>
       <div class="full"><label>Apps Script 網址<input id="cfg-api" type="url" placeholder="貼上 /exec 網址，或整個分享連結" value="${esc(state.cfg.api || '')}"></label></div>
       <div class="full"><label>金鑰<input id="cfg-key" type="text" autocomplete="off" value="${esc(state.cfg.key || '')}"></label></div>
       <div class="row"><button class="btn" id="cfg-save">連線並同步</button></div>
@@ -596,6 +596,25 @@ function renderSettings(v) {
       <p class="hint" style="margin-top:0">把這個連結傳給學員，打開後會自動連線（學員只能回報，不能改目標）。建議學員用 Safari / Chrome 的「加入主畫面」。</p>
       <div class="row" style="margin-top:10px"><button class="btn secondary" id="share-t">複製學員連結</button></div>
       <div class="row" style="margin-top:8px"><button class="btn secondary" id="share-c">複製教練連結（給自己其他裝置）</button></div>
+    </div>` : ''}
+
+    ${state.cfg.api ? `<div class="card">
+      <h2>Apple 健康自動上傳</h2>
+      <p class="hint" style="margin-top:0">用 iPhone「捷徑」每天自動把健康 App 的步數、安靜心率、體重傳上來。步數和心率以健康 App 為準；體重只在當天還沒手動填時才寫入。</p>
+      <div class="row" style="margin-top:10px"><button class="btn secondary" id="hk-copy">複製捷徑用網址</button></div>
+      <details style="margin-top:10px"><summary class="hint">設定步驟（第一次約 5 分鐘）</summary>
+        <ol class="hint" style="padding-left:20px;line-height:1.7">
+          <li>先按上面「複製捷徑用網址」</li>
+          <li>打開「捷徑」App → 右上角＋ → 命名「上傳健康資料」</li>
+          <li>加入動作「尋找健康樣本」：類型＝步數，開始日期＝今天，<b>分組方式＝天</b></li>
+          <li>加入動作「尋找健康樣本」：類型＝靜止心率，開始日期＝今天，排序＝開始日期（最新到最舊），限制＝1</li>
+          <li>加入動作「尋找健康樣本」：類型＝體重，開始日期＝今天，排序＝開始日期（最舊到最新），限制＝1</li>
+          <li>加入動作「文字」：貼上網址，把結尾的 STEPS／RHR／WEIGHT 三個字分別換成上面三個動作的結果（點一下字，選「選擇變數」）</li>
+          <li>加入動作「取得 URL 內容」（輸入是上一步的文字），再加「顯示結果」可以看到上傳結果</li>
+          <li>按一次 ▶︎ 測試，第一次會問能不能讀取健康資料，選「允許」</li>
+          <li>捷徑 App 下方「自動化」→＋→「特定時間」→ 每天 23:30 →「立即執行」→ 選「上傳健康資料」</li>
+        </ol>
+      </details>
     </div>` : ''}
 
     ${coach ? `<div class="card">
@@ -656,6 +675,7 @@ function renderSettings(v) {
   if ($('#share-t')) $('#share-t').onclick = () => copy(shareLink(state.traineeKey));
   if ($('#share-c')) $('#share-c').onclick = () => copy(shareLink(state.cfg.key));
   $('#export').onclick = exportCSV;
+  if ($('#hk-copy')) $('#hk-copy').onclick = () => copy(state.cfg.api + '?key=' + encodeURIComponent(state.cfg.key) + '&action=health&steps=STEPS&rhr=RHR&weight=WEIGHT');
   if (!coach) return;
 
   $('#s-save').onclick = async () => {

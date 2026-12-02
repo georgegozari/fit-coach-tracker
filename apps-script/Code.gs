@@ -88,6 +88,7 @@ function handle_(req) {
 
     const action = req.action || 'all';
     if (action === 'ocr') return json_({ ok: true, role: role, text: ocr_(req.image, req.mime) });
+    if (action === 'health') return json_(health_(req));
     if (action !== 'all') {
       const sheet = req.sheet;
       if (!SHEETS[sheet]) throw new Error('未知的資料表：' + sheet);
@@ -213,6 +214,41 @@ function findRow_(sh, id) {
     if (String(cell_(ids[i][0])) === String(id)) return i + 1;
   }
   return -1;
+}
+
+/**
+ * iPhone 捷徑自動上傳（Apple 健康）：只更新有帶的欄位，其他欄位保留。
+ * 參數：steps、rhr、weight、date（選填，預設今天，格式 yyyy-MM-dd）
+ * - 步數、安靜心率：以健康 App 為準，覆蓋
+ * - 體重：當天還沒填才寫入（手動輸入的空腹體重優先）
+ */
+function health_(req) {
+  const tz = Session.getScriptTimeZone();
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(req.date || '')) ? String(req.date) : Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+  const n = function (v) {
+    if (v === undefined || v === null) return null;
+    const m = String(v).replace(/,/g, '').match(/-?\d+(\.\d+)?/);
+    return m ? Number(m[0]) : null;
+  };
+  const steps = n(req.steps), rhr = n(req.rhr), weight = n(req.weight);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const cur = readSheet_('Daily').filter(function (r) { return r.date === date; })[0] || { date: date };
+    const done = [];
+    if (steps !== null && steps >= 0) { cur.steps = Math.round(steps); done.push('步數 ' + cur.steps); }
+    if (rhr !== null && rhr > 20 && rhr < 220) { cur.rhr = Math.round(rhr); done.push('心率 ' + cur.rhr); }
+    if (weight !== null && weight > 20 && weight < 300) {
+      if (cur.weight === undefined || cur.weight === '') { cur.weight = Math.round(weight * 100) / 100; done.push('體重 ' + cur.weight); }
+      else done.push('體重已有手動紀錄，未覆蓋');
+    }
+    if (!done.length) return { ok: true, date: date, message: '沒有收到可用的數字' };
+    delete cur.updatedAt;
+    upsert_('Daily', cur);
+    return { ok: true, date: date, message: date + ' 已上傳：' + done.join('、') };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 /** 新增欄位時自動補上標題列（新欄位一律加在最後，不影響舊資料） */
