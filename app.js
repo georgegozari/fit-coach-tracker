@@ -576,6 +576,82 @@ function shareLink(key) {
   return base + '#api=' + encodeURIComponent(state.cfg.api) + '&key=' + encodeURIComponent(key);
 }
 
+/* Apple 健康同步：教練把捷徑的 iCloud 連結存到試算表 Settings，學員在這裡安裝並照步驟設定。
+   捷徑裡含學員金鑰，所以連結只放試算表，不寫進程式碼。 */
+const SHORTCUT_NAME = '上傳健康資料';
+function shortcutUrl(text) {
+  const m = String(text || '').match(/https:\/\/(?:www\.)?icloud\.com\/shortcuts\/([A-Za-z0-9-]+)/);
+  return m ? 'https://www.icloud.com/shortcuts/' + m[1] : '';
+}
+
+function healthCard(coach) {
+  const url = shortcutUrl(state.data.settings.shortcutUrl);
+  const rec = dailyMap()[todayStr()] || {};
+  const fold = (id, title, body) => `<details class="fold" data-fold="${id}" ${state.fold && state.fold[id] ? 'open' : ''}><summary>${title}</summary>${body}</details>`;
+
+  const guide = `<ol class="steps">
+      <li><b>安裝捷徑</b>
+        <p>用 iPhone 按下面的按鈕，畫面跳出「${SHORTCUT_NAME}」後，按「加入捷徑」。</p>
+        ${url ? `<a class="btn" href="${esc(url)}" target="_blank" rel="noopener">安裝捷徑</a>` : '<p class="miss">教練還沒放上捷徑，請先跟教練拿。</p>'}</li>
+      <li><b>先手動上傳一次</b>
+        <p>打開「捷徑」App，點一下「${SHORTCUT_NAME}」。第一次會問幾個問題：</p>
+        <ul>
+          <li>讀取步數、靜止心率、體重 → 全部打開，按「允許」</li>
+          <li>連線到 script.google.com → 按「永遠允許」</li>
+        </ul>
+        <p>看到「已上傳：步數…」就成功了。</p></li>
+      <li><b>設定每天自動上傳</b>
+        <ul>
+          <li>「捷徑」App 下方點「自動化」，再按「＋」</li>
+          <li>選「特定時間」，時間設 <b>23:30</b>，重複選「每天」</li>
+          <li>選「<b>立即執行</b>」，按「下一步」</li>
+          <li>選「${SHORTCUT_NAME}」，完成</li>
+        </ul></li>
+      <li><b>回到這裡確認</b>
+        <p>今天目前的紀錄：</p>
+        <div class="hk-now"><div><small>步數</small><b>${fmt(num(rec.steps))}</b></div><div><small>安靜心率</small><b>${fmt(num(rec.rhr))}</b></div><div><small>體重</small><b>${fmt(num(rec.weight), 1)}</b></div></div>
+        ${coach ? '' : '<button class="btn secondary" id="hk-refresh">重新整理</button>'}</li>
+    </ol>`;
+
+  const faq = fold('faq', '常見問題', `<dl class="faq">
+      <dt>哪些還是要自己填？</dt><dd>有氧、間歇、跑步速度和備註。體重如果沒有記在健康 App，也要自己填。</dd>
+      <dt>我填的數字會被蓋掉嗎？</dt><dd>體重不會，當天填過就以你填的為準。步數和安靜心率會換成健康 App 的數字。</dd>
+      <dt>顯示「沒有收到可用的數字」</dt><dd>多半是沒開權限。打開「健康」App → 右上角頭像 →「App」→「捷徑」，把步數、靜止心率、體重打開，再執行一次。</dd>
+      <dt>沒有安靜心率</dt><dd>安靜心率要戴 Apple Watch（或其他會寫入健康 App 的手錶）才有。沒有的話請自己填。</dd>
+      <dt>晚上沒有自動上傳</dt><dd>手機鎖定時，捷徑可能讀不到健康資料。把時間改成你睡前還在用手機的時候，或睡前自己點一次捷徑。</dd>
+      <dt>一天可以執行很多次嗎？</dt><dd>可以，步數會更新成最新的數字。</dd>
+      <dt>Android 可以用嗎？</dt><dd>不行，請在「今日」頁自己填。</dd>
+    </dl>`);
+
+  const manual = fold('manual', '自己製作捷徑（連結不能用時）', `
+      <button class="btn secondary" id="hk-copy">複製捷徑用網址</button>
+      <ol class="hint manual">
+        <li>先按上面「複製捷徑用網址」</li>
+        <li>「捷徑」App → 右上角「＋」→ 命名「${SHORTCUT_NAME}」</li>
+        <li>加入「尋找健康樣本」：類型＝步數，開始日期＝今天，<b>分類方式＝天</b></li>
+        <li>加入「尋找健康樣本」：類型＝靜止心率，開始日期＝今天，排序＝開始日期、最新的優先，限制＝1</li>
+        <li>加入「尋找健康樣本」：類型＝體重，開始日期＝今天，排序＝開始日期、最舊的優先，限制＝1</li>
+        <li>加入「文字」：貼上網址，把結尾的 STEPS／RHR／WEIGHT 分別換成上面三個動作的結果</li>
+        <li>加入「取得 URL 內容」，網址用上一步的文字</li>
+        <li>加入「顯示內容」，用來看上傳結果</li>
+      </ol>`);
+
+  if (!coach) return `<div class="card">
+      <h2>Apple 健康自動同步</h2>
+      <p class="lead">設定一次，之後每天自動上傳步數、安靜心率和體重，不用自己填。只需要 iPhone，大約 3 分鐘。</p>
+      ${guide}${faq}${manual}
+    </div>`;
+
+  return `<div class="card">
+      <h2>Apple 健康自動同步</h2>
+      <p class="lead">貼上「${SHORTCUT_NAME}」捷徑的 iCloud 連結，學員的設定頁就會出現安裝按鈕和教學。</p>
+      <div class="full"><label>捷徑的 iCloud 連結<input id="hk-url" type="url" autocomplete="off" placeholder="https://www.icloud.com/shortcuts/…" value="${esc(url)}"></label></div>
+      <button class="btn secondary" id="hk-save">儲存捷徑連結</button>
+      <p class="hint">${url ? '<span class="ok">✓ 學員已經可以安裝。</span>' : '還沒設定，學員目前看不到安裝按鈕。'}請不要在自己的手機執行這個捷徑，否則你的健康資料會寫進學員的紀錄。連結內含學員金鑰，只傳給這位學員。</p>
+      ${fold('guide', '預覽學員看到的教學', guide)}${faq}${manual}
+    </div>`;
+}
+
 function renderSettings(v) {
   const coach = state.role === 'coach';
   const s = state.data.settings;
@@ -584,7 +660,7 @@ function renderSettings(v) {
 
   v.innerHTML = `
     <div class="card">
-      <h2>連線 <span class="hint" style="font-weight:normal">版本 12/02</span></h2>
+      <h2>連線 <span class="hint" style="font-weight:normal">版本 12/04</span></h2>
       <div class="full"><label>Apps Script 網址<input id="cfg-api" type="url" placeholder="貼上 /exec 網址，或整個分享連結" value="${esc(state.cfg.api || '')}"></label></div>
       <div class="full"><label>金鑰<input id="cfg-key" type="text" autocomplete="off" value="${esc(state.cfg.key || '')}"></label></div>
       <div class="row"><button class="btn" id="cfg-save">連線並同步</button></div>
@@ -598,24 +674,7 @@ function renderSettings(v) {
       <div class="row" style="margin-top:8px"><button class="btn secondary" id="share-c">複製教練連結（給自己其他裝置）</button></div>
     </div>` : ''}
 
-    ${state.cfg.api ? `<div class="card">
-      <h2>Apple 健康自動上傳</h2>
-      <p class="hint" style="margin-top:0">用 iPhone「捷徑」每天自動把健康 App 的步數、安靜心率、體重傳上來。步數和心率以健康 App 為準；體重只在當天還沒手動填時才寫入。</p>
-      <div class="row" style="margin-top:10px"><button class="btn secondary" id="hk-copy">複製捷徑用網址</button></div>
-      <details style="margin-top:10px"><summary class="hint">設定步驟（第一次約 5 分鐘）</summary>
-        <ol class="hint" style="padding-left:20px;line-height:1.7">
-          <li>先按上面「複製捷徑用網址」</li>
-          <li>打開「捷徑」App → 右上角＋ → 命名「上傳健康資料」</li>
-          <li>加入動作「尋找健康樣本」：類型＝步數，開始日期＝今天，<b>分組方式＝天</b></li>
-          <li>加入動作「尋找健康樣本」：類型＝靜止心率，開始日期＝今天，排序＝開始日期（最新到最舊），限制＝1</li>
-          <li>加入動作「尋找健康樣本」：類型＝體重，開始日期＝今天，排序＝開始日期（最舊到最新），限制＝1</li>
-          <li>加入動作「文字」：貼上網址，把結尾的 STEPS／RHR／WEIGHT 三個字分別換成上面三個動作的結果（點一下字，選「選擇變數」）</li>
-          <li>加入動作「取得 URL 內容」（輸入是上一步的文字），再加「顯示結果」可以看到上傳結果</li>
-          <li>按一次 ▶︎ 測試，第一次會問能不能讀取健康資料，選「允許」</li>
-          <li>捷徑 App 下方「自動化」→＋→「特定時間」→ 每天 23:30 →「立即執行」→ 選「上傳健康資料」</li>
-        </ol>
-      </details>
-    </div>` : ''}
+    ${state.cfg.api && state.role ? healthCard(coach) : ''}
 
     ${coach ? `<div class="card">
       <h2>基本資料</h2>
@@ -675,9 +734,25 @@ function renderSettings(v) {
   if ($('#share-t')) $('#share-t').onclick = () => copy(shareLink(state.traineeKey));
   if ($('#share-c')) $('#share-c').onclick = () => copy(shareLink(state.cfg.key));
   $('#export').onclick = exportCSV;
-  if ($('#hk-copy')) $('#hk-copy').onclick = () => copy(state.cfg.api + '?key=' + encodeURIComponent(state.cfg.key) + '&action=health&steps=STEPS&rhr=RHR&weight=WEIGHT');
+  // 捷徑一律用學員金鑰，教練複製時也不會把教練權限放進捷徑
+  if ($('#hk-copy')) $('#hk-copy').onclick = () => {
+    const key = coach ? state.traineeKey : state.cfg.key;
+    if (!key) { toast('還沒同步，請稍後再試'); return; }
+    copy(state.cfg.api + '?key=' + encodeURIComponent(key) + '&action=health&steps=STEPS&rhr=RHR&weight=WEIGHT');
+  };
+  // 從捷徑切回來會重新整理畫面，記住哪些段落是打開的
+  $$('[data-fold]').forEach(d => d.ontoggle = () => { state.fold = Object.assign({}, state.fold, { [d.dataset.fold]: d.open }); });
+  if ($('#hk-refresh')) $('#hk-refresh').onclick = async () => { await refresh(); toast(state.error ? '無法連線' : '已更新'); };
   if (!coach) return;
 
+  if ($('#hk-save')) $('#hk-save').onclick = async () => {
+    const raw = $('#hk-url').value.trim(), value = shortcutUrl(raw);
+    if (raw && !value) { toast('請貼上 icloud.com/shortcuts 開頭的連結'); return; }
+    try {
+      await call({ action: 'upsert', sheet: 'Settings', row: { key: 'shortcutUrl', value } });
+      toast(value ? '已儲存，學員可以安裝了' : '已移除連結'); render();
+    } catch (e) { toast(e.message); }
+  };
   $('#s-save').onclick = async () => {
     try {
       await call({ action: 'upsert', sheet: 'Settings', row: { key: 'name', value: $('#s-name').value.trim() } });
